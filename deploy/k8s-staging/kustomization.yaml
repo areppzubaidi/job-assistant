@@ -23,7 +23,6 @@ namespace: job-assistant-staging
 
 resources:
   - namespace.yaml
-  - ../k8s/configmap.yaml
   - ../k8s/postgres.yaml
   - ../k8s/api.yaml
   - ../k8s/web.yaml
@@ -52,9 +51,14 @@ patches:
   # Production's web Service is a ClusterIP: only the tunnel reaches it. Staging has no tunnel, so
   # the Service has to be reachable from the LAN -- a NodePort on 30321.
   - path: web-nodeport-patch.yaml
-  # The five settings staging must disagree with production about (see the file for why).
-  - path: configmap-patch.yaml
-
+# The same generated ConfigMap as production, with staging's five overrides layered on top as a
+# SECOND env file -- later entries win. This replaces the old strategic-merge patch: with a generator
+# the ConfigMap carries a content hash, so a config change rolls the pods, which a patch could not do.
+configMapGenerator:
+  - name: job-assistant-config
+    envs:
+      - ../k8s/config.env
+      - staging.env
 # Rewritten by `scripts/deploy.sh --stage`, and by nothing else. That is the whole point of putting
 # the tags HERE: a staging deploy changes THIS file and never opens deploy/k8s/api.yaml or
 # deploy/k8s/web.yaml, so it cannot bump production.

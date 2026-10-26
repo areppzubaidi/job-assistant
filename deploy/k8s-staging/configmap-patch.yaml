@@ -34,7 +34,7 @@ metadata:
   # Matched against the resource as read from ../k8s/configmap.yaml, i.e. namespace job-assistant;
   # the overlay's namespace transformer rewrites it to job-assistant-staging afterwards.
   name: job-assistant-config
-  namespace: job-assistant
+  namespace: job-assistant-staging
 data:
   ENVIRONMENT: "development"
   COOKIE_SECURE: "false"

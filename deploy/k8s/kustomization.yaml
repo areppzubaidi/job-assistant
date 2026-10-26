@@ -10,7 +10,6 @@ namespace: job-assistant
 
 resources:
   - namespace.yaml
-  - configmap.yaml
   - postgres.yaml
   - api.yaml
   - web.yaml
@@ -29,13 +28,19 @@ labels:
       app.kubernetes.io/part-of: job-assistant
       app.kubernetes.io/managed-by: argocd
 
-# NOTE ON CONFIGMAP HASHING.
+# CONFIGMAP HASHING, AND WHY IT REPLACED THE HAND-WRITTEN CONFIGMAP.
 #
-# This project uses a hand-written ConfigMap (configmap.yaml) rather than a configMapGenerator, so
-# there is no content hash in the name and no automatic restart when a value changes. The trade is
-# deliberate and worth stating: a plain ConfigMap is readable in git exactly as it lands in the
-# cluster, and the staging overlay can override individual keys with a patch. The cost is that
-# `envFrom` is resolved ONCE at container start, so changing a value and syncing does NOT change the
-# running process -- after a ConfigMap-only change, run:
-#     kubectl -n job-assistant rollout restart deployment/api
-# and confirm with `kubectl exec deploy/api -- printenv <VAR>`.
+# A plain ConfigMap is readable in git and patchable by the staging overlay, but `envFrom` is
+# resolved ONCE at container start -- so editing a value and syncing changed nothing in the running
+# process. On 26 October that cost ten minutes of a 403 that looked exactly like an auth bug: the
+# ConfigMap held the new CORS origin, ArgoCD had synced it, and the pod was still refusing logins.
+#
+# `configMapGenerator` reads config.env -- an ENV FILE, so every comment above survives -- builds the
+# ConfigMap, appends a hash of its content to the NAME, and rewrites every reference to it. A config
+# edit therefore changes the Deployment's spec, and the pods roll by themselves. Nothing has to
+# remember to restart anything.
+configMapGenerator:
+  - name: job-assistant-config
+    envs:
+      - config.env
+      - prod.env
