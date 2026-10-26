@@ -40,7 +40,7 @@ data:
   # Same-origin in production: this is the public URL the browser types. It is also the origin the
   # app's CSRF guard compares against for state-changing requests, so it must match exactly.
   # → set this to the tunnel hostname when the tunnel is created.
-  CORS_ORIGINS: "https://job-assistant.example.com"
+  CORS_ORIGINS: "https://maple-yale-surgeons-charter.trycloudflare.com"
   # Uploaded resumes/documents. Must match the volume mounted in api.yaml.
   STORAGE_DIR: "/data/storage"
   # 0 = keep original uploads until the user deletes them.
