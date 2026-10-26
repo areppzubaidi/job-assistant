@@ -1,0 +1,22 @@
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = [
+    "E501",  # line length is handled by `ruff format`
+    # B008 flags a function call in a default argument. Every FastAPI route is written
+    # that way on purpose -- `def f(x: X = Depends(get_x))` is the dependency-injection
+    # mechanism, not an accident -- and ruff's own documentation recommends disabling it
+    # for FastAPI projects. Without this the config reports 91 false errors.
+    "B008",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
