@@ -1,0 +1,43 @@
+# The five settings staging must differ from production about.
+#
+# 1. ENVIRONMENT=development
+#      Turns OFF the production startup guard, so the four values below are permitted. That guard
+#      (backend/app/config.py:production_problems) is why production cannot quietly run with docs
+#      exposed or without rate limiting -- and why staging is a deliberately different profile
+#      rather than a sloppy copy.
+#
+# 2. COOKIE_SECURE=false
+#      ⚠️ This one breaks login if it is wrong, in a way that looks like nothing at all: staging is
+#      plain HTTP on a NodePort, so a cookie marked Secure is accepted but never sent back by the
+#      browser. The login POST returns 200, the redirect happens, and the very next request is
+#      anonymous. An hour is easily lost in the wrong layer.
+#
+# 3. ENABLE_DOCS=true
+#      /docs and /openapi.json are useful on a LAN-only test deployment and are a map of the system
+#      on a public URL. Production keeps them off.
+#
+# 4. TRUST_PROXY_HEADERS=false
+#      Staging is reached directly over the LAN with no reverse proxy. Trusting X-Forwarded-For here
+#      would let any LAN client choose its own rate-limit bucket by sending the header.
+#
+# 5. CORS_ORIGINS=<the NodePort origins>
+#      Same-origin everywhere thanks to the /api rewrite, but CORS_ORIGINS is ALSO the allow-list
+#      the app's CSRF guard checks the browser's Origin header against for POST/PUT/PATCH/DELETE.
+#      A NodePort answers on every node's address, so all three node IPs are listed: browsing to
+#      the same deployment through a different node must not 403 on every state-changing request.
+#
+# RATE_LIMIT_ENABLED stays true, inherited from production: staging runs the same middleware, and
+# a rate limiter that is only ever exercised in production is a rate limiter nobody has tested.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  # Matched against the resource as read from ../k8s/configmap.yaml, i.e. namespace job-assistant;
+  # the overlay's namespace transformer rewrites it to job-assistant-staging afterwards.
+  name: job-assistant-config
+  namespace: job-assistant
+data:
+  ENVIRONMENT: "development"
+  COOKIE_SECURE: "false"
+  ENABLE_DOCS: "true"
+  TRUST_PROXY_HEADERS: "false"
+  CORS_ORIGINS: "http://192.168.100.14:30321,http://192.168.100.12:30321,http://192.168.100.11:30321"

@@ -1,0 +1,65 @@
+# STAGING -- the same application, on the same cluster, against its own database, so a change can
+# meet real data before anyone depends on it.
+#
+# WHAT THIS IS
+#
+# A kustomize OVERLAY of the production manifests, not a copy of them. The resources below are read
+# straight out of deploy/k8s/, so a change to the API or web manifest reaches staging
+# automatically -- there is no second copy to drift out of step with the one that matters.
+#
+# WHAT IT DELIBERATELY LEAVES OUT
+#
+#   ../k8s/namespace.yaml   -- staging creates its own namespace instead; including this one would
+#                              create the PRODUCTION namespace as a side effect of a staging sync.
+#   ../k8s/cloudflared.yaml -- a second quick tunnel would be a second public door into this
+#                              cluster, put the app behind a second random URL, and race production
+#                              for the same hostname if a named tunnel is ever used.
+#
+# The result: staging is reachable on the LAN only, at http://<node-ip>:30321.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: job-assistant-staging
+
+resources:
+  - namespace.yaml
+  - ../k8s/configmap.yaml
+  - ../k8s/postgres.yaml
+  - ../k8s/api.yaml
+  - ../k8s/web.yaml
+
+# NOTE ON THE `../k8s/...` PATHS ABOVE.
+#
+# Kustomize refuses to load files from above its own root by default:
+#   security; file '.../deploy/k8s/api.yaml' is not in or below '.../deploy/k8s-staging'
+# That guard keeps a kustomization relocatable. It is lifted ONCE, for the whole ArgoCD, by
+#   kustomize.buildOptions: --load-restrictor LoadRestrictionsNone   (in argocd-cm)
+# -- already present on this cluster for the kita-staging overlay, and confirmed with
+# `kubectl explain application.spec.source.kustomize` that this ArgoCD's CRD has no per-Application
+# buildOptions field to use instead.
+#
+# Do not "fix" the error by copying the production files in here. Two copies of a manifest is
+# exactly the problem this overlay is built to avoid.
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/part-of: job-assistant
+      app.kubernetes.io/managed-by: argocd
+      env: staging
+
+patches:
+  # Production's web Service is a ClusterIP: only the tunnel reaches it. Staging has no tunnel, so
+  # the Service has to be reachable from the LAN -- a NodePort on 30321.
+  - path: web-nodeport-patch.yaml
+  # The five settings staging must disagree with production about (see the file for why).
+  - path: configmap-patch.yaml
+
+# Rewritten by `scripts/deploy.sh --stage`, and by nothing else. That is the whole point of putting
+# the tags HERE: a staging deploy changes THIS file and never opens deploy/k8s/api.yaml or
+# deploy/k8s/web.yaml, so it cannot bump production.
+images:
+  - name: 192.168.100.12:30502/kita/job-assistant-api
+    newTag: sha-0000000
+  - name: 192.168.100.12:30502/kita/job-assistant-web
+    newTag: sha-0000000

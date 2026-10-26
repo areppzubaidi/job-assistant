@@ -1,0 +1,58 @@
+# Cloudflare Tunnel -- a "quick tunnel": no account, no DNS record, an ephemeral URL.
+#
+# PRODUCTION ONLY. The staging overlay deliberately does not include this file: a second tunnel
+# would be a second public door into this cluster, and the app would be one random URL away from
+# being the thing the family's test runs against.
+#
+# cloudflared runs INSIDE the cluster and dials OUT to Cloudflare. It makes an outbound
+# connection, so:
+#   - no ports are opened on the router
+#   - no port forwarding, no public IP address
+#   - nothing on the LAN is reachable from outside except what this routes
+#
+# ⚠️ THE WHOLE POINT OF THE /api REWRITE: the tunnel forwards to exactly ONE service, and that
+# service is `web`. The browser's API calls go to /api/* on the same origin and Next.js proxies
+# them to `api:8000` inside the cluster. That is why there is no second tunnel and no CORS.
+#
+# The public URL is random and appears in this pod's logs:
+#   kubectl -n job-assistant logs deploy/cloudflared | grep trycloudflare
+# ... and it CHANGES on every restart. CORS_ORIGINS in the ConfigMap must be updated to match,
+# because the app's CSRF guard compares the browser's Origin against it.
+#
+# Quick tunnels are for testing: no uptime guarantee. A named tunnel on a real domain is the
+# production version of this file.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+  namespace: job-assistant
+  labels:
+    app.kubernetes.io/name: cloudflared
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cloudflared
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cloudflared
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: workernode
+      containers:
+        - name: cloudflared
+          image: cloudflare/cloudflared:latest
+          args:
+            - tunnel
+            - --no-autoupdate
+            # The web Service only -- never the API. One origin serves HTML and /api alike.
+            - --url
+            - http://web.job-assistant.svc.cluster.local:3000
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi

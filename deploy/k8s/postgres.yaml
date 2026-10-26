@@ -1,0 +1,102 @@
+# The database. A StatefulSet (not a Deployment) because it owns data: it keeps a stable name and
+# its own PersistentVolumeClaim, so a restart reattaches to the SAME disk rather than starting empty.
+#
+# The Service is named `db`, which is exactly the host the API's DATABASE_URL points at.
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: job-assistant
+  labels:
+    app.kubernetes.io/name: job-assistant-db
+spec:
+  # ClusterIP = reachable inside the cluster only. Nothing outside can reach the database,
+  # matching docker-compose.yml, which publishes no db port either.
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: job-assistant-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: job-assistant
+  labels:
+    app.kubernetes.io/name: job-assistant-db
+spec:
+  serviceName: db
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: job-assistant-db
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: job-assistant-db
+    spec:
+      # PINNED. `ariff-homelab` carries Zammad, SonarQube, Nexus and both Kita pods; the worker is
+      # the quiet node. Everything in this stack is pinned to the same node on purpose: local-path
+      # volumes are node-bound, so a pod rescheduled elsewhere would silently start with an EMPTY
+      # database directory while the old data sat unreachable on the other node.
+      nodeSelector:
+        kubernetes.io/hostname: workernode
+      containers:
+        - name: postgres
+          image: postgres:16.15-alpine
+          ports:
+            - containerPort: 5432
+              name: postgres
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: job-assistant-secret
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: job-assistant-secret
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              value: jobassistant
+            - name: TZ
+              value: Asia/Kuala_Lumpur
+            # The official image initialises into a subdirectory, so the volume can be wiped
+            # without taking the volume's own root with it.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          # pg_isready asks the database whether it is accepting connections; the API's
+          # wait-for-db init container asks the same question before it starts.
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "jobassistant", "-d", "jobassistant"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "jobassistant", "-d", "jobassistant"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 5Gi

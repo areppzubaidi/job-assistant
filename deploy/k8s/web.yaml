@@ -1,0 +1,86 @@
+# The web tier: the Next.js standalone server (node server.js on :3000).
+#
+# It is more than a static file server. It serves the app AND proxies /api/* to the `api` Service
+# (see frontend/next.config.js), which is what lets a single Cloudflare quick tunnel -- one public
+# origin -- serve the whole product.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: job-assistant
+  labels:
+    app.kubernetes.io/name: job-assistant-web
+spec:
+  # Production: ClusterIP only. The cloudflared pod reaches it by in-cluster DNS name.
+  # Staging overrides this to a NodePort (see deploy/k8s-staging/web-nodeport-patch.yaml).
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: job-assistant-web
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: job-assistant
+  labels:
+    app.kubernetes.io/name: job-assistant-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: job-assistant-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: job-assistant-web
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: workernode
+      containers:
+        - name: web
+          # One image, both environments: NEXT_PUBLIC_API_URL=/api is compiled in at build time and
+          # the rewrite target is a cluster-internal name, so nothing here is environment-specific.
+          image: 192.168.100.12:30502/kita/job-assistant-web:sha-0000000
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+              name: http
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: PORT
+              value: "3000"
+            - name: HOSTNAME
+              value: "0.0.0.0"
+          # GET / returning 200 is enough: the app shell is static and its data comes from /api.
+          # A probe on /api/* would be testing the API, not the web tier.
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          securityContext:
+            # node:20-alpine runs as root and the standalone server writes its cache under /app.
+            # Rather than pinning a uid nothing in the image uses, drop every capability and forbid
+            # escalation; the process needs no privileges at all.
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi

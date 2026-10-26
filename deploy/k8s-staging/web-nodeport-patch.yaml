@@ -1,0 +1,26 @@
+# Staging's web Service: a NodePort, because staging has no tunnel and no ingress, and the point of
+# staging is that a person can open it in a browser.
+#
+# 30321 was chosen because it is free on this cluster. The ports already taken are
+# 30317 30318 30319 30380 30390 30443 30501 30502 30715 30804 30810 30955 31386 32000 --
+# check `kubectl get svc -A | grep NodePort` before changing this number.
+#
+# Strategic-merge patch: Service ports merge on `port`, so this adds `nodePort` to the existing
+# 3000 -> 3000 mapping rather than replacing the port list.
+#
+# `namespace: job-assistant` is not a typo and it is not where the Service ends up. Patches are
+# matched against the resource as it was READ (still carrying production's namespace); the
+# `namespace: job-assistant-staging` transformer rewrites it afterwards. Omitting this line fails
+# the build with: no resource matches strategic merge patch "Service.v1.[noGrp]/web".
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: job-assistant
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+      nodePort: 30321

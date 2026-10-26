@@ -1,0 +1,11 @@
+# A namespace gives everything the Job Assistant owns one place to live.
+# Deleting the namespace deletes the whole app -- handy, and worth being careful with.
+#
+# Staging does NOT share this namespace. It gets its own (job-assistant-staging), including its
+# own database, so "try it" and "use it" can never be the same object.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: job-assistant
+  labels:
+    app.kubernetes.io/name: job-assistant

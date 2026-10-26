@@ -1,0 +1,11 @@
+# Staging lives in its own namespace so that "try it" and "use it" can never be the same object.
+# Nothing here is visible to the `job-assistant` namespace and nothing there is visible to it --
+# including the database. Namespace DNS is also what lets both copies have Services called exactly
+# `web`, `api` and `db`, which is what makes ONE frontend image work in both.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: job-assistant-staging
+  labels:
+    app.kubernetes.io/name: job-assistant
+    env: staging

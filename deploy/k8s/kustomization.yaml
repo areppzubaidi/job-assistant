@@ -1,0 +1,41 @@
+# Kustomize is built into kubectl and ArgoCD understands it natively. Listing the resources gives
+# a predictable apply order: namespace first, database before the API that depends on it.
+#
+# ArgoCD's `job-assistant` Application points at THIS directory. Nobody ever runs
+# `kubectl apply -f` against these files -- git is the source of truth and ArgoCD applies it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: job-assistant
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - postgres.yaml
+  - api.yaml
+  - web.yaml
+  - cloudflared.yaml
+  # NOT listed: secret.yaml.example. That file is documentation -- a template showing which keys
+  # the Secret carries. The real Secret is created in the namespace by hand and never committed;
+  # applying the template would write the literal string "REPLACE-ME" into the cluster and the
+  # API would start with a 21-character SECRET_KEY.
+
+# `labels` (not the older `commonLabels`) tags every object WITHOUT rewriting pod selectors.
+# Selectors are immutable once a workload exists, so this avoids a class of "cannot patch" errors
+# on later updates.
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/part-of: job-assistant
+      app.kubernetes.io/managed-by: argocd
+
+# NOTE ON CONFIGMAP HASHING.
+#
+# This project uses a hand-written ConfigMap (configmap.yaml) rather than a configMapGenerator, so
+# there is no content hash in the name and no automatic restart when a value changes. The trade is
+# deliberate and worth stating: a plain ConfigMap is readable in git exactly as it lands in the
+# cluster, and the staging overlay can override individual keys with a patch. The cost is that
+# `envFrom` is resolved ONCE at container start, so changing a value and syncing does NOT change the
+# running process -- after a ConfigMap-only change, run:
+#     kubectl -n job-assistant rollout restart deployment/api
+# and confirm with `kubectl exec deploy/api -- printenv <VAR>`.

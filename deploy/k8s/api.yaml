@@ -1,0 +1,179 @@
+# The API. The Service is called exactly `api` because the Next.js rewrite in
+# frontend/next.config.js is hardcoded to `http://api:8000` -- renaming it breaks the web tier
+# silently (the browser gets 500s from the proxy and nothing appears in the API's log).
+#
+# NOTE THE SERVICE NAMING CONVENTION ACROSS THIS STACK: `web`, `api`, `db`. Namespace DNS keeps
+# `api` and `web` from colliding between job-assistant and job-assistant-staging, which is what
+# lets ONE image and ONE rewrite rule serve both environments.
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: job-assistant
+  labels:
+    app.kubernetes.io/name: job-assistant-api
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: job-assistant-api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+# Uploaded resumes and generated documents. A Deployment cannot own a volumeClaimTemplate, so this
+# is a standalone PVC that the API mounts at /data/storage (STORAGE_DIR).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: job-assistant-uploads
+  namespace: job-assistant
+  labels:
+    app.kubernetes.io/name: job-assistant-api
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: job-assistant
+  labels:
+    app.kubernetes.io/name: job-assistant-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: job-assistant-api
+  strategy:
+    # ⚠️ RECREATE, NOT RollingUpdate -- this is a correctness requirement, not a style choice.
+    #
+    # The container's CMD is `alembic upgrade head && uvicorn ...`, so EVERY start runs the
+    # migrations. Under RollingUpdate a new pod starts while the old one is still serving: two
+    # alembic processes run against the same database at the same time, racing on
+    # alembic_version and on the DDL itself. The usual outcome is a deploy that hangs on a lock
+    # or a half-applied migration that no rollback undoes cleanly.
+    #
+    # Recreate stops the old pod before starting the new one. The cost is a few seconds of
+    # downtime per deploy, paid by one person's job-search tool -- far cheaper than a migration
+    # that had to be untangled by hand.
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: job-assistant-api
+    spec:
+      # Same reasoning as the database: local-path volumes are node-bound, so the pod that owns
+      # /data/storage must always land on the node that holds it.
+      nodeSelector:
+        kubernetes.io/hostname: workernode
+      initContainers:
+        # 1. Wait for the database to accept connections. Without this the API crash-loops on
+        #    boot and the exit code says nothing useful.
+        - name: wait-for-db
+          image: postgres:16.15-alpine
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h db -p 5432 -U jobassistant -d jobassistant; do
+                echo "waiting for the database..."; sleep 3
+              done
+              echo "database is ready"
+        # 2. Fix ownership of the uploads volume.
+        #    ⚠️ fsGroup is silently IGNORED on local-path (it is a hostPath bind mount, so the
+        #    kubelet never applies the group-ownership fix-up). The image runs as the unprivileged
+        #    `appuser` (uid 1000), and a fresh volume arrives root-owned -- the app would then die
+        #    on the first upload with a permission error that looks like an app bug. A root init
+        #    container is the only thing that can chown it.
+        - name: fix-storage-ownership
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - chown -R 1000:1000 /data/storage && chmod 0775 /data/storage && ls -ld /data/storage
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: storage
+              mountPath: /data/storage
+      containers:
+        - name: api
+          image: 192.168.100.12:30502/kita/job-assistant-api:sha-0000000
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          # Everything non-secret (ENVIRONMENT, COOKIE_SECURE, ENABLE_DOCS, CORS_ORIGINS,
+          # TRUST_PROXY_HEADERS, RATE_LIMIT_ENABLED, STORAGE_DIR, ...) comes from the ConfigMap,
+          # and the remaining secrets (SECRET_KEY, DEEPSEEK_API_KEY, LLM_PROVIDER, LLM_MODEL) come
+          # from the Secret. Adding a key to either object needs no change to this file.
+          envFrom:
+            - configMapRef:
+                name: job-assistant-config
+            - secretRef:
+                name: job-assistant-secret
+          env:
+            # Declared EXPLICITLY and BEFORE DATABASE_URL on purpose: Kubernetes expands
+            # $(VAR) only from variables declared earlier in this list. The password therefore
+            # lives in exactly one place (the Secret) and is never copied into a manifest.
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: job-assistant-secret
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: job-assistant-secret
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              # +psycopg = the psycopg3 driver, as in docker-compose.yml.
+              # The host `db` is the Service above.
+              value: "postgresql+psycopg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@db:5432/jobassistant"
+          # /ready runs `SELECT 1` against Postgres. That is the right readiness question: a process
+          # holding a port is not the same as a database that answers.
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          # /health is a plain 200 -- liveness must not restart the API because the DATABASE is
+          # briefly unavailable (that would turn a 30-second blip into a restart loop).
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 3
+          securityContext:
+            # The Dockerfile creates and switches to `appuser`. This makes the expectation
+            # enforceable rather than assumed.
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: storage
+              mountPath: /data/storage
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            # The image carries LibreOffice (PDF/DOCX export), which is the memory spike to size
+            # for. 768Mi is the observed comfortable ceiling for a single conversion.
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: job-assistant-uploads

@@ -1,0 +1,57 @@
+# The ArgoCD Application for STAGING.
+#
+# This is the ONLY staging object applied by hand. Everything else -- the Namespace, the
+# StatefulSet, the Deployments, the Services, the PVC, the ConfigMap -- is created by ArgoCD from
+# git. Hand-applying any of those takes the workloads out of git's control, and ArgoCD would then
+# spend the rest of its life fighting the edit (selfHeal reverts it, prune deletes what git does not
+# declare).
+#
+#   kubectl apply -f deploy/argocd/staging-application.yaml
+#
+# Same repo and same sync policy as production's `job-assistant` Application would use. The
+# differences are `path` and the destination namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: job-assistant-staging
+  namespace: argocd
+  finalizers:
+    # So `kubectl delete application` also deletes the workloads. Without it, deleting the
+    # Application orphans everything it created and the namespace keeps running.
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:areppzubaidi/job-assistant.git
+    targetRevision: main
+    path: deploy/k8s-staging
+    # NO `kustomize:` BLOCK HERE, AND THAT IS DELIBERATE.
+    #
+    # deploy/k8s-staging/kustomization.yaml references ../k8s/api.yaml, ../k8s/web.yaml,
+    # ../k8s/configmap.yaml and ../k8s/postgres.yaml -- files ABOVE its own root. Kustomize blocks
+    # that by default:
+    #   security; file '.../deploy/k8s/api.yaml' is not in or below '.../deploy/k8s-staging'
+    #
+    # The obvious fix is a per-Application build option, but this ArgoCD (v3.5.3) does not have
+    # `spec.source.kustomize.buildOptions` in its CRD -- `kubectl explain
+    # application.spec.source.kustomize` lists commonAnnotations, components, images, ... and no
+    # buildOptions. So the restriction is lifted once, for the whole ArgoCD, in argocd-cm:
+    #   kustomize.buildOptions: --load-restrictor LoadRestrictionsNone
+    # already applied on this cluster for the kita-staging overlay.
+    #
+    # That setting only PERMITS something previously forbidden; it cannot change the rendered output
+    # of any other Application. Recorded as a trade, not a win: if the key is ever removed, THIS
+    # Application stops rendering and goes ComparisonError while every other app is unaffected. The
+    # alternative -- copying the production manifests into the overlay -- reintroduces exactly the
+    # drift the overlay exists to prevent.
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: job-assistant-staging
+  syncPolicy:
+    # Automated, prune, selfHeal -- identical to production. Staging is not a scratch pad: if git and
+    # the cluster disagree, git wins here too, or the thing you tested is not the thing in the repo.
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
