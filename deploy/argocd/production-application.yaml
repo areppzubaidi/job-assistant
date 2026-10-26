@@ -1,0 +1,40 @@
+# The ArgoCD Application for PRODUCTION.
+#
+# Same contract as staging's: this file is the ONLY object applied by hand. The Namespace, the
+# StatefulSet, the Deployments, the Services, the PVCs, the ConfigMap and the cloudflared
+# Deployment all come from git. Hand-applying any of them takes the workload out of git's control
+# and ArgoCD would spend the rest of its life reverting the edit.
+#
+#   kubectl apply -f deploy/argocd/production-application.yaml
+#
+# The only differences from staging: `path` is deploy/k8s, and the destination namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: job-assistant
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:areppzubaidi/job-assistant.git
+    targetRevision: main
+    path: deploy/k8s
+    # No `kustomize:` block, for the same reason staging has none: the overlay files reference
+    # ../k8s/*, which Kustomize forbids by default. The restriction is lifted cluster-wide in
+    # argocd-cm (kustomize.buildOptions: --load-restrictor LoadRestrictionsNone), already applied
+    # for kita-staging. If that key is ever removed, the STAGING Application breaks, not this one --
+    # production's path is self-contained.
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: job-assistant
+  syncPolicy:
+    automated:
+      # prune + selfHeal, like every other app on this cluster: if git and the cluster disagree,
+      # git wins. That is the whole point of the arrangement, and it is what makes a manual
+      # `kubectl edit` a temporary mistake rather than a permanent one.
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
