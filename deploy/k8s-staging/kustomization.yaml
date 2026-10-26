@@ -60,6 +60,6 @@ patches:
 # deploy/k8s/web.yaml, so it cannot bump production.
 images:
   - name: 192.168.100.12:30502/kita/job-assistant-api
-    newTag: sha-0000000
+    newTag: sha-f9f5c19
   - name: 192.168.100.12:30502/kita/job-assistant-web
-    newTag: sha-0000000
+    newTag: sha-f9f5c19
