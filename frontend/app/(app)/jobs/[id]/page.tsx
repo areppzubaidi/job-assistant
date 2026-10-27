@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import DocsCard from "@/components/DocsCard";
 import MatchReport from "@/components/MatchReport";
 import { Alert, Badge, Card, ErrorBox, Field, Loading, bandTone, fmtDate, label, statusTone } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
@@ -278,6 +279,13 @@ export default function JobDetail() {
                 </div>
               ))}
             </div>
+          </Card>
+
+          <DocsCard jobId={id} />
+
+          <Card title="Interview preparation">
+            <p className="muted small">Likely questions for this role, each with your own recorded evidence to draw on, and an honest script for the gaps.</p>
+            <Link href={`/jobs/${id}/prep`}>Open interview preparation →</Link>
           </Card>
 
           <Card title="Application tracking">

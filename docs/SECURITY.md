@@ -12,6 +12,13 @@
 - **Deletion:** delete a resume, delete a job, or `POST /account/delete` (password confirmed) to remove the user, all rows and all stored files. Earlier audit events are anonymised. `UPLOAD_RETENTION_DAYS` optionally purges original upload files after N days while keeping the structured profile.
 - **Production guard:** with `ENVIRONMENT=production` the API refuses to start with a weak or default `SECRET_KEY`, non-HTTPS cookies, SQLite, public API docs, or rate limiting off.
 
+## Job discovery (outbound requests)
+- Feed URLs are user-supplied, so fetching them is an SSRF risk. Only http(s) on ports 80/443 is allowed, with no embedded credentials, no internal-looking names, and no host that resolves to a private, loopback, link-local or reserved address. Redirects are followed manually and re-checked at every hop, with size and time limits.
+- Feeds containing a DTD or entity declaration are rejected before parsing (entity-expansion attacks). Feed text is HTML-stripped and never rendered as HTML.
+- Known limit: DNS is checked separately from the connection, so DNS rebinding is not fully prevented. For strong isolation run the API where it cannot reach private networks.
+- Feed content is untrusted. It only reaches the LLM through the same delimited, schema-validated extraction used for pasted job descriptions.
+- Discovery never logs in anywhere or bypasses CAPTCHAs, paywalls or anti-bot controls.
+
 ## Not implemented (be aware)
 - **Encryption at rest:** use an encrypted disk/volume for `/data/storage` and an encrypted PostgreSQL volume or managed database. The app does not encrypt fields itself.
 - **Session revocation:** sessions are stateless signed cookies valid for 7 days. Logging out clears the browser cookie but does not invalidate a copy of it. Deleting the account does invalidate it. There is no password change, password reset or email verification yet.

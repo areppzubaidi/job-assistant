@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import time
 import uuid
@@ -15,7 +16,11 @@ from app.applications import router as applications_router
 from app.auth import router as auth_router
 from app.config import production_problems, settings
 from app.db import SessionLocal, engine
+from app.discovery import scheduler_loop
+from app.discovery_api import router as discovery_router
+from app.documents import router as documents_router
 from app.exports import router as exports_router
+from app.insights_api import router as insights_router
 from app.jobs import router as jobs_router
 from app.logging_config import configure_logging
 from app.matching import router as matching_router
@@ -43,7 +48,12 @@ async def lifespan(_: FastAPI):
             logger.info("retention purge removed %s upload(s)", purged)
         except Exception as exc:
             logger.error("retention purge failed: %s", type(exc).__name__)
-    yield
+    task = asyncio.create_task(scheduler_loop()) if settings.discovery_enabled else None
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
 
 
 def _harden(headers: MutableHeaders) -> None:
@@ -127,6 +137,9 @@ def create_app() -> FastAPI:
         tailoring_router,
         exports_router,
         applications_router,
+        discovery_router,
+        insights_router,
+        documents_router,
     ):
         app.include_router(router)
 

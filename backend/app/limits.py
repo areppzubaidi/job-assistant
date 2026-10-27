@@ -18,3 +18,7 @@ def limit_export(user: User = Depends(get_current_user)) -> None:
 
 def limit_account(user: User = Depends(get_current_user)) -> None:
     enforce(f"account:{user.id}", settings.rate_limit_account_per_hour, 3600)
+
+
+def limit_poll(user: User = Depends(get_current_user)) -> None:
+    enforce(f"poll:{user.id}", settings.rate_limit_poll_per_hour, 3600)

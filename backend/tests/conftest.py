@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import models  # noqa: E402,F401
 from app.db import Base, engine  # noqa: E402
+from app.doc_schema import DocDraft  # noqa: E402
 from app.job_schema import JobExtraction  # noqa: E402
 from app.llm import provider_dep  # noqa: E402
 from app.llm.base import LLMError  # noqa: E402
@@ -80,13 +81,26 @@ RESUME_TEXT = (
 )
 
 
+DEFAULT_LETTER = (
+    "Dear Hiring Manager,\n\n"
+    "I am applying for the DevOps Engineer role at Acme in Kuala Lumpur. I currently work as a System "
+    "Administrator at Example Sdn Bhd, where I administer Linux servers. Outside work I run k3s at home "
+    "to build hands-on container skills.\n\n"
+    "I would welcome the chance to discuss how my background fits your team.\n\n"
+    "Sincerely,\nTest User"
+)
+
+
 class FakeLLM:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
         self.proposal = None  # callable(payload) -> dict, used for tailoring
+        self.doc_text = DEFAULT_LETTER
 
     def complete_json(self, *, system, user, schema):
         self.calls.append((system, user))
+        if schema is DocDraft:
+            return schema.model_validate({"text": self.doc_text})
         if schema is TailoringProposal:
             m = re.search(r"<tailoring_input>\n(.*)\n</tailoring_input>", user, re.DOTALL)
             payload = json.loads(m.group(1))

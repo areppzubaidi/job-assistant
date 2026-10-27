@@ -44,3 +44,22 @@
 | Settings UI: scoring weights, preferred countries/arrangements, activity log, account deletion (`/settings`) | Implemented, NOT yet built or run |
 | Login/register, session gate, dark/light theme, responsive layout | Implemented, NOT yet built or run |
 | Frontend automated tests | Not written |
+| Job discovery from RSS/Atom feeds (SSRF-safe fetch, DTD/entity rejection, size and redirect limits, dedupe) | Implemented, unit-tested |
+| Saved search profiles (include/exclude keywords, max age, notify instantly/daily/off) | Implemented, unit-tested |
+| Scheduled polling inside the API process (`DISCOVERY_ENABLED=true`), per-source interval and failure back-off | Implemented, unit-tested (loop wrapper itself untested) |
+| Optional auto-scoring of matches (extract, deterministic score, notify only above your threshold) | Implemented, unit-tested with a fake LLM |
+| In-app notifications, daily digest, follow-up reminders, unread badge | Implemented, unit-tested |
+| Email notifications via SMTP (opt-in per user) | Implemented, unit-tested with a fake sender. Real SMTP not tested |
+| Discover and Notifications UI | Implemented, NOT yet built or run |
+| LinkedIn / JobStreet / Indeed direct integration | Not supported. They restrict scraping. Use their email alerts or any RSS feed they or the employer offer, or paste a description |
+| Email-alert ingestion (IMAP), browser import, company career pages without a feed | Planned |
+| Application deadline and listing-changed alerts | Planned |
+| Skill demand across your saved jobs, gap analysis against your confirmed profile (same evidence rules as scoring), readiness %, ranked learning roadmap with lab, project, rough effort and certification ideas | Implemented, unit-tested |
+| Learning status per skill (planned / in progress / done). It never changes your profile or turns learning into professional experience | Implemented, unit-tested |
+| Search analytics: jobs and applications per week, match bands, interview conversion, common missing qualifications, outcomes by title and source | Implemented, unit-tested |
+| Insights UI (`/insights`) | Implemented, NOT yet built or run |
+| Roadmap guidance is a small built-in knowledge base (about 23 skills) plus generic advice for others. Certification names and effort figures are rough and must be verified | Known limit |
+| Salary comparison | Planned |
+| Cover letter and recruiter message drafts: written only from your confirmed profile and the job posting, validated (numbers, tools, new names, leadership claims, homelab/training described as production), edit with stated evidence, approval gate, DOCX/PDF download | Implemented, unit-tested with a fake LLM. Real LLM drafts NOT yet tested |
+| Interview preparation: likely questions per requirement, talking points quoted from your own bullets with evidence type, honest scripts for gaps, general and ask-them lists. No LLM, so nothing can be invented | Implemented, unit-tested |
+| Application kit UI (cover letter / recruiter message editor, interview prep page) | Implemented, NOT yet built or run |

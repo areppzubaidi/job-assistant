@@ -72,9 +72,9 @@ def build_report(db: Session, user: User, job, pv: ProfileVersion) -> MatchRepor
         Requirement(
             id=str(r.id),
             text=r.text,
-            # The column is TEXT; the model wants the enum. Constructing it validates the
-            # stored value instead of trusting it, so a row that somehow holds something
-            # unexpected fails here rather than deeper in scoring.
+            # The ORM column is a plain String; the schema wants the StrEnum. Constructing the enum
+            # validates the stored value instead of casting past it — a bad row raises here rather
+            # than silently becoming an untyped string downstream.
             kind=Kind(r.kind),
             category=Category(r.category),
             normalized_skill=r.normalized_skill,

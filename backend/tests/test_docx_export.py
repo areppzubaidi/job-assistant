@@ -115,12 +115,11 @@ def test_single_column_plain_document():
     doc = Document(io.BytesIO(render_docx(profile())))
     assert len(doc.tables) == 0
     assert len(doc.inline_shapes) == 0
-    # A4, to a tolerance. python-docx stores page dimensions in TWIPS, and 210 mm is
-    # 11905.51 of them, so the file necessarily holds 11906 -> 7,560,310 EMU rather than
-    # the 7,560,000 an exact Mm(210) comparison wants. An equality assert here can never
-    # pass; one EMU is 1/914,400 inch, so 1000 of them is 0.03 mm -- far below anything
-    # a printer or a reader could notice.
-    assert abs(doc.sections[0].page_width - Mm(210)) < 1000
+    # python-docx stores page dimensions in TWIPS (1/1440 inch) and rounds when converting from
+    # millimetres, so Mm(210) never equals the stored value exactly — it came back 7560310 against
+    # 7560000. A tolerance is the honest assertion: it catches a genuinely wrong page size (A4 vs
+    # Letter differs by ~250,000 twips) while not asserting on a rounding artefact.
+    assert abs(doc.sections[0].page_width - Mm(210)) < 500
     bullets = [p.text for p in doc.paragraphs if p.style.name == "List Bullet"]
     assert bullets == ["Administered Linux servers.", "Ran k3s at home.", "Managed the club website."]
 

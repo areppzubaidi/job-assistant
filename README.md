@@ -32,4 +32,4 @@ The frontend was written without being built or run, so expect to fix a few type
 The backend code was written without being run through ruff. Run `ruff check --fix . && ruff format .` once in `backend/` before relying on CI.
 
 ## Next step
-Slices 0 to 7 are implemented (see `docs/FEATURES.md`). The web UI is written. Remaining for Phase 1: get backend tests and the frontend build green, then run everything end to end with a real LLM key. Security notes and known gaps are in `docs/SECURITY.md`.
+Slices 0 to 7 plus job discovery and notifications (Phase 2 core) are implemented (see `docs/FEATURES.md`). The web UI is written. Remaining for Phase 1: get backend tests and the frontend build green, then run everything end to end with a real LLM key. Security notes and known gaps are in `docs/SECURITY.md`.

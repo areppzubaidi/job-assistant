@@ -258,8 +258,8 @@ def professional_years(profile: ProfileData, as_of: date) -> tuple[float | None,
     intervals.sort()
     total = 0.0
     cur_start, cur_end = intervals[0]
-    # `next_start`/`next_end`, not `s`/`e`: the loop above already binds `e` to an Entry,
-    # and reusing the name here made this loop's type disagree with itself.
+    # `e` is already bound to a role Entry in the loop above, so reusing it here for a float made
+    # mypy reject the reassignment outright. Distinct names, distinct types.
     for next_start, next_end in intervals[1:]:
         if next_start <= cur_end:
             cur_end = max(cur_end, next_end)
@@ -566,15 +566,16 @@ def score_match(
     included = [c for c in categories if c.included and c.score is not None]
     if included:
         weight_sum = sum(c.weight for c in included)
-        # Computed into a non-Optional local first: `overall` is declared Optional for the
-        # `else` branch below, and comparing an Optional to a float is exactly the kind of
-        # thing that is fine today and a TypeError after one refactor.
+        # `overall` is Optional because the else branch sets None. Comparing it inside a generator
+        # needs a plain float, so the computed value is kept in its own non-optional name rather than
+        # relying on narrowing that the closure hides.
         computed = round(
             sum((c.score or 0.0) * c.weight for c in included) / weight_sum * 100, 1
         )
-        overall: float | None = computed
+        overall = computed
         band = next(
-            (b.label for b in sorted(config.bands, key=lambda b: -b.min_score) if computed >= b.min_score),
+            (b.label for b in sorted(config.bands, key=lambda b: -b.min_score)
+             if computed >= b.min_score),
             "unbanded",
         )
     else:

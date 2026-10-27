@@ -12,6 +12,12 @@ class AnthropicProvider:
         self._retries = retries
 
     def complete_json(self, *, system: str, user: str, schema: type[T]) -> T:
+        # Imported here rather than at module scope: anthropic is only needed when this provider is
+        # actually selected, and isinstance() is the ONE way mypy can narrow the union to the block
+        # that has `.text`. `getattr(b, "type", "") == "text"` worked at runtime but told the type
+        # checker nothing, which is how this line reached main with an error against it.
+        from anthropic.types import TextBlock
+
         schema_json = json.dumps(schema.model_json_schema())
         full_system = (
             f"{system}\n\nRespond with a single JSON object that matches this JSON Schema, "
@@ -25,12 +31,7 @@ class AnthropicProvider:
                 system=full_system,
                 messages=[{"role": "user", "content": user}],
             )
-            # getattr, not `b.text`: the content list is TextBlock | ToolUseBlock, and only
-            # the first has `.text`. The filter already checks the type; this makes it
-            # legible to a type checker as well as to a reader.
-            raw = "".join(
-                getattr(b, "text", "") for b in message.content if getattr(b, "type", "") == "text"
-            )
+            raw = "".join(b.text for b in message.content if isinstance(b, TextBlock))
             try:
                 return parse_json_response(raw, schema)
             except LLMError as exc:

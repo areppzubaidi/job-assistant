@@ -4,19 +4,26 @@ from sqlalchemy.orm import Session
 from app import audit, storage
 from app.models import (
     Application,
+    ApplicationDoc,
     ApplicationEvent,
     AuditEvent,
+    DiscoveredJob,
     Export,
     Job,
     JobRequirement,
+    JobSource,
+    LearningItem,
     MatchReport,
+    Notification,
     ProfileVersion,
     ResumeProfile,
     ResumeUpload,
     ScoringConfigRow,
+    SearchProfile,
     TailoredChange,
     TailoredResume,
     User,
+    UserSettings,
 )
 
 
@@ -44,6 +51,13 @@ def delete_user_data(db: Session, user: User) -> dict[str, int]:
 
     db.execute(delete(ApplicationEvent).where(ApplicationEvent.application_id.in_(app_ids)))
     db.execute(delete(Application).where(Application.user_id == uid))
+    db.execute(delete(ApplicationDoc).where(ApplicationDoc.user_id == uid))
+    db.execute(delete(LearningItem).where(LearningItem.user_id == uid))
+    db.execute(delete(Notification).where(Notification.user_id == uid))
+    db.execute(delete(DiscoveredJob).where(DiscoveredJob.user_id == uid))
+    db.execute(delete(JobSource).where(JobSource.user_id == uid))
+    db.execute(delete(SearchProfile).where(SearchProfile.user_id == uid))
+    db.execute(delete(UserSettings).where(UserSettings.user_id == uid))
     db.execute(delete(Export).where(Export.user_id == uid))
     db.execute(delete(TailoredChange).where(TailoredChange.tailored_id.in_(tailored_ids)))
     db.execute(delete(TailoredResume).where(TailoredResume.user_id == uid))

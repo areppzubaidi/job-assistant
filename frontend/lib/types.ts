@@ -253,3 +253,135 @@ export interface AuditEvent {
   details: Record<string, unknown>;
   at: string;
 }
+
+export interface SourceOut {
+  id: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+  last_checked_at: string | null;
+  last_status: "ok" | "error" | null;
+  last_error: string | null;
+  consecutive_failures: number;
+  new_count: number;
+}
+export interface PollOut { sources: number; new_items: number; matched: number; errors: string[] }
+export interface SearchProfileOut {
+  id: string;
+  name: string;
+  include_any: string[];
+  exclude_any: string[];
+  max_age_days: number;
+  notify: "off" | "instant" | "daily";
+  auto_analyse: boolean;
+  min_score: number | null;
+  enabled: boolean;
+}
+export interface DiscoveredOut {
+  id: string;
+  source_id: string;
+  title: string;
+  company: string | null;
+  link: string | null;
+  summary: string;
+  published_at: string | null;
+  first_seen_at: string;
+  status: "new" | "dismissed" | "imported";
+  job_id: string | null;
+  matched_profile_ids: string[];
+  score: number | null;
+}
+export interface NotificationOut {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  link: string | null;
+  created_at: string;
+  read: boolean;
+}
+export interface NotificationSettings { email_alerts: boolean; email_configured: boolean }
+
+export interface DemandRow { skill: string; jobs: number; mandatory_jobs: number; preferred_jobs: number }
+export interface RoadmapItem {
+  skill: string;
+  credit: number;
+  evidence_type: string | null;
+  evidence: string[];
+  demand: { jobs: number; mandatory_jobs: number; preferred_jobs: number };
+  status?: "gap" | "partial";
+  priority?: number;
+  effort_hours?: [number, number];
+  lab?: string;
+  project?: string;
+  certifications?: string[];
+  next_step?: string;
+  learning?: { status: "todo" | "in_progress" | "done"; notes: string | null } | null;
+}
+export interface Roadmap {
+  profile_required: boolean;
+  jobs_analysed: number;
+  readiness_percent: number | null;
+  demand: DemandRow[];
+  items: RoadmapItem[];
+  demonstrated: RoadmapItem[];
+  disclaimer: string;
+}
+export interface WeekCount { week_start: string; count: number }
+export interface TallyRow { name: string; applications: number; applied: number; interviews: number; offers: number; rejected: number }
+export interface Overview {
+  jobs_total: number;
+  jobs_per_week: WeekCount[];
+  matches: { jobs_scored: number; by_band: Record<string, number> };
+  applications: {
+    total: number;
+    applied: number;
+    interviews: number;
+    offers: number;
+    interview_rate: number | null;
+    applied_per_week: WeekCount[];
+    by_stage: Record<string, number>;
+  };
+  top_skills: { skill: string; jobs: number; mandatory_jobs: number }[];
+  missing_qualifications: { text: string; jobs: number }[];
+  by_title: TallyRow[];
+  by_source: TallyRow[];
+}
+export interface LearningOut { skill: string; status: string; notes: string | null; reminder: string | null }
+
+export interface DocIssue { code: string; message: string }
+export interface DocOut {
+  id: string;
+  job_id: string;
+  kind: "cover_letter" | "recruiter_message";
+  status: "generating" | "draft" | "approved" | "failed";
+  text: string | null;
+  issues: DocIssue[];
+  warnings: string[];
+  asserted_evidence: string | null;
+  user_asserted: boolean;
+  profile_version: number;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+  approved_at: string | null;
+}
+export interface PrepPoint { text: string; evidence_type: string | null; context: string }
+export interface PrepQuestion {
+  question: string;
+  requirement: string;
+  category: string;
+  kind: string;
+  strength: "met" | "partial" | "missing";
+  talking_points: PrepPoint[];
+  guidance: string;
+}
+export interface Prep {
+  job: { title: string | null; company: string | null };
+  match_id: string;
+  profile_version: number;
+  questions: PrepQuestion[];
+  general: string[];
+  ask_them: string[];
+  disclaimer: string;
+}

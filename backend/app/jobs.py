@@ -17,7 +17,9 @@ from app.limits import limit_llm
 from app.llm import LLMProvider, provider_dep
 from app.models import (
     Application,
+    ApplicationDoc,
     ApplicationEvent,
+    DiscoveredJob,
     Export,
     Job,
     JobRequirement,
@@ -128,9 +130,9 @@ def load_requirements(db: Session, job: Job) -> list[JobRequirement]:
 
 
 def _out(db: Session, job: Job, with_raw: bool = False) -> JobOut:
-    # Annotated because it is unpacked into two different models below (JobOut and
-    # JobDetail) and a dict literal of mixed values cannot satisfy either one's
-    # parameter types on its own.
+    # Annotated as dict[str, Any] on purpose: the keys are known here but `dict(...)` makes mypy infer
+    # one big union of every value type, and that union then cannot be unpacked into two different
+    # Pydantic models (JobDetail and JobOut) which expect narrower, different types per field.
     data: dict[str, Any] = dict(
         id=str(job.id),
         status=job.status,
@@ -269,6 +271,13 @@ def delete_job(
     job_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> None:
     job = get_owned_job(db, user, job_id)
+    for doc in list(db.scalars(select(ApplicationDoc).where(ApplicationDoc.job_id == job.id))):
+        db.delete(doc)
+    db.flush()
+    for dj in db.scalars(select(DiscoveredJob).where(DiscoveredJob.job_id == job.id)):
+        dj.job_id = None
+        dj.status = "dismissed"
+    db.flush()
     for app_row in list(db.scalars(select(Application).where(Application.job_id == job.id))):
         for ev in db.scalars(
             select(ApplicationEvent).where(ApplicationEvent.application_id == app_row.id)

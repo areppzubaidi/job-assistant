@@ -231,3 +231,20 @@ The confirmed master profile is stored as an immutable JSON snapshot per version
 - Account deletion runs as ordered bulk deletes in one transaction; stored files are removed only after the commit succeeds.
 - The security layer (origin check, headers, request id, access log) is a plain ASGI middleware, so it does not interfere with FastAPI background tasks.
 - `create_app()` builds the app from current settings, which keeps the docs toggle and production guard testable.
+
+## Phase 2: discovery and notifications
+- Sources are RSS/Atom feeds only (`feeds.py`, `safe_fetch.py`). Polling (`discovery.poll_source`) dedupes items per user, matches them against enabled search profiles by keyword, age and exclusions, then notifies. Nothing is scored until the user imports an item, unless a profile opts into auto-scoring with a minimum score.
+- Auto-scoring reuses the existing pipeline unchanged (LLM extracts requirements, deterministic code scores), so a discovered job is scored exactly like a pasted one. It is capped per run (`AUTO_ANALYSE_MAX_PER_RUN`) to bound LLM cost.
+- Notifications are deduplicated by `(user_id, dedupe_key)` in the database, so re-polling or re-running a cycle never repeats one. Daily digests use a per-day key. Email is an optional extra on top of the in-app record.
+- The scheduler is a single asyncio loop in the API process (`DISCOVERY_ENABLED`). Run one API instance, or move polling to a separate worker before scaling out.
+
+## Insights (skill gaps, roadmap, analytics)
+- Skill demand is counted per job (a skill mentioned twice in one job counts once; mandatory if any mention is mandatory) and weighted 2 per mandatory job and 1 per preferred job.
+- Each demanded skill is assessed with the scoring engine's own skill evaluator, so the roadmap and the match reports can never disagree about what counts as evidence.
+- Priority = demand weight x (1 - credit). Readiness = demand-weighted average credit.
+- The roadmap only reads the profile. Learning status lives in its own table and never edits the profile: marking something done just reminds you to add it as homelab or training evidence, and to re-run your matches.
+
+## Application documents and interview prep
+- Cover letters and recruiter messages follow the same discipline as tailoring: the LLM only receives the user's evidence (with evidence types) and a do-not-claim list, its output is schema-checked, and `doc_validator` blocks anything not traceable to the profile or the job posting (numbers, quantity words, leadership words, technologies, new names). Computed years of professional experience are the one allowed derived number.
+- A user can keep a flagged claim only by stating what supports it. That statement is stored and shown as "user asserted". Approval is required before download.
+- Interview prep has no LLM on purpose: talking points are the user's own bullets and skills looked up by id from the evidence in their latest match report, so they cannot be fabricated. Gaps get an honest scaffold, never an answer.
