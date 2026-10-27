@@ -44,7 +44,7 @@ spec:
         - name: web
           # One image, both environments: NEXT_PUBLIC_API_URL=/api is compiled in at build time and
           # the rewrite target is a cluster-internal name, so nothing here is environment-specific.
-          image: 192.168.100.12:30502/kita/job-assistant-web:sha-0bb712a
+          image: 192.168.100.12:30502/kita/job-assistant-web:sha-3058ac0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000
