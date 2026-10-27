@@ -1,0 +1,4 @@
+
+# Next/TS incremental build cache — generated, never committed
+tsconfig.tsbuildinfo
+*.tsbuildinfo
