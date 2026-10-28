@@ -9,6 +9,17 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+pysqlite:///./dev.db"
     secret_key: str = DEFAULT_SECRET
     cookie_secure: bool = False
+
+    # ── single-user mode ────────────────────────────────────────────────────────────────
+    # This deployment belongs to one person, so a login screen is a door with no lock on it.
+    # When true, get_current_user returns the owner account instead of reading a session cookie,
+    # and the frontend never redirects to /login because /auth/me succeeds.
+    #
+    # SAFETY: this removes the ONLY access control. It is correct when the app is reachable only
+    # over a private network (LAN or tailnet) and wrong the moment it is published on the public
+    # internet. Set SINGLE_USER_EMAIL so the owner is unambiguous.
+    single_user_mode: bool = False
+    single_user_email: str = ""
     session_max_age: int = 60 * 60 * 24 * 7
 
     storage_dir: str = "./storage"

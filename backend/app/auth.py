@@ -43,10 +43,41 @@ def _set_cookie(response: Response, user: User) -> None:
     )
 
 
+def _single_user_owner(db: Session) -> User:
+    """The one account this deployment belongs to.
+
+    Configured by email when SINGLE_USER_EMAIL is set. Otherwise it is inferred only when exactly
+    one live account exists — deliberately not "the first by id", which would silently serve a
+    different person's data if a second signup ever happened. Ambiguity must be an error.
+    """
+    if settings.single_user_email:
+        user = db.scalar(select(User).where(User.email == settings.single_user_email))
+        if user is None or user.deleted_at is not None:
+            raise HTTPException(
+                status.HTTP_500_INTERNAL_SERVER_ERROR,
+                "SINGLE_USER_EMAIL does not match a live account",
+            )
+        return user
+
+    rows = list(db.scalars(select(User).where(User.deleted_at.is_(None)).limit(2)))
+    if len(rows) != 1:
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            f"single-user mode needs exactly one account; found {len(rows)}. "
+            "Set SINGLE_USER_EMAIL to choose one.",
+        )
+    return rows[0]
+
+
 def get_current_user(
     session: str | None = Cookie(default=None, alias=COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> User:
+    # Every authenticated route in this app depends on this one function, which is why single-user
+    # mode is a branch here rather than a change in 91 call sites.
+    if settings.single_user_mode:
+        return _single_user_owner(db)
+
     user_id = read_session_token(session) if session else None
     user = db.get(User, user_id) if user_id else None
     if user is None or user.deleted_at is not None:
