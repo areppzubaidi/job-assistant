@@ -127,6 +127,16 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(GuardMiddleware)
 
+    # Tracing is attached after the app exists (FastAPI instrumentation needs the instance) and
+    # before any request is served. if setup_tracing raises, the API still starts: the function
+    # swallows its own failures, and this guard is the second layer.
+    try:
+        from app.telemetry import setup_tracing
+
+        setup_tracing(app, engine)
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).warning("tracing not enabled", exc_info=True)
+
     for router in (
         auth_router,
         account_router,
