@@ -64,6 +64,6 @@ configMapGenerator:
 # deploy/k8s/web.yaml, so it cannot bump production.
 images:
   - name: 192.168.100.12:30502/kita/job-assistant-api
-    newTag: sha-a2ba358
+    newTag: sha-20f7bd7
   - name: 192.168.100.12:30502/kita/job-assistant-web
-    newTag: sha-a2ba358
+    newTag: sha-20f7bd7
