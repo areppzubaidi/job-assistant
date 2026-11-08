@@ -103,7 +103,7 @@ spec:
               mountPath: /data/storage
       containers:
         - name: api
-          image: 192.168.100.12:30502/kita/job-assistant-api:sha-ece9cc6
+          image: 192.168.100.12:30502/kita/job-assistant-api:sha-ccb9444
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
