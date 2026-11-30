@@ -5,6 +5,9 @@ A personal AI job-hunting assistant for DevOps / SRE / Cloud / Platform Engineer
 
 Current scope: **Phase 1 only** (resume intelligence). Do not build job discovery, scheduled crawling, or notifications until asked.
 
+## Read this first
+`AGENTS.md` is the canonical instruction file for every coding agent in this repository (commands, the five deploy invariants, and the never-do list). This file carries the product rules; that one carries the mechanics. `scripts/guard.sh` enforces the invariants in CI.
+
 ## Non-negotiable rules
 1. **Truthfulness.** The master resume is the only source of truth. Never invent or exaggerate job titles, dates, skills, projects, metrics, certifications, education, or leadership.
 2. **Skill gaps stay gaps.** If a job needs a technology the user has not used, report it as a gap. Never add it to the resume.

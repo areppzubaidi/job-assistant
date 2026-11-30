@@ -1,0 +1,37 @@
+name: guard
+
+# Runs on every push and PR. Its only job is to catch the four regressions that a regenerated tree
+# has silently reintroduced before — the kind that build green and break the deployment.
+#
+# It is deliberately separate from ci.yml: a failing guard means "someone undid working
+# configuration", which is a different message from "the tests caught a bug".
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  invariants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Guard the deploy invariants
+        run: |
+          chmod +x scripts/guard.sh
+          ./scripts/guard.sh
+
+      # A guard that cannot fail is not a guard. This plants the exact regression and expects a
+      # non-zero exit, so a broken check is caught in the same run that it would have hidden in.
+      - name: Prove the guard can fail
+        run: |
+          set -euo pipefail
+          cp frontend/next.config.js /tmp/next.config.js.bak
+          printf 'module.exports = {}\n' > frontend/next.config.js
+          if ./scripts/guard.sh >/tmp/guard.out 2>&1; then
+            echo "::error::the guard passed with the /api rewrite removed — it cannot detect the regression it exists for"
+            cat /tmp/guard.out
+            exit 1
+          fi
+          cp /tmp/next.config.js.bak frontend/next.config.js
+          echo "guard correctly refused a broken next.config.js"
