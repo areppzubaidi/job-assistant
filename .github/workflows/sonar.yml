@@ -1,0 +1,50 @@
+name: sonar
+
+# The first real gate on this estate: a build that fails because of how the code is written.
+#
+# Runs on the self-hosted runner on masternode (labels self-hosted,linux,masternode) — a
+# GitHub-hosted runner cannot reach SonarQube at 192.168.100.14:30390.
+#
+# sonar.qualitygate.wait=true is the part that makes it a gate rather than a report: the job
+# exits non-zero when the quality gate fails. Without that flag the scanner prints a URL and
+# succeeds, which is exactly the "report-only" state Trivy is still in.
+#
+# The token is read from /home/ariff/.sonar-token on the runner host because `gh` auth on
+# this machine is dead, so a repository secret cannot be written through the API. The runner
+# is single-tenant (one repo, one owner) — the trade-off is stated, not hidden.
+#
+# Scanner pinned by digest: `:latest` is how a gate silently changes its own rules overnight.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sonar:
+    runs-on: [self-hosted, linux, masternode]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Blame data (who wrote what) and new-code detection both need the full history.
+          fetch-depth: 0
+
+      - name: sonar-scanner
+        run: |
+          docker run --rm \
+            -e SONAR_HOST_URL=http://192.168.100.14:30390 \
+            -e SONAR_TOKEN="$(cat /home/ariff/.sonar-token)" \
+            -v "$PWD:/usr/src" \
+            sonarsource/sonar-scanner-cli@sha256:8bb84373f00346f9a579adb7ccb2999f8cd050ab7167fa9ae08a16069de03c84 \
+              -Dsonar.projectKey=job-assistant \
+              -Dsonar.projectName=job-assistant \
+              -Dsonar.sources=backend/app,frontend/app,frontend/components,frontend/lib \
+              -Dsonar.exclusions='**/node_modules/**,**/__pycache__/**,**/.next/**,**/dist/**,**/coverage/**,**/tests/**,**/__tests__/**' \
+              -Dsonar.python.version=3.11 \
+              -Dsonar.qualitygate.wait=true \
+              -Dsonar.qualitygate.timeout=300
