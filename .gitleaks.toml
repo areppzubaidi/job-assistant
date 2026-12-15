@@ -1,0 +1,40 @@
+# gitleaks configuration for this repository.
+#
+# WHY THIS FILE EXISTS. A baseline scan of the whole history returned 33 hits across four
+# repositories, and 30 of them were the encrypted payload of SealedSecret objects. A
+# sealed value is ciphertext: it is base64 of an AES-encrypted blob that only the in-cluster
+# controller can open, so committing it is the correct thing to do and flagging it is noise.
+# Left unfixed, the noise teaches everyone to ignore the scanner — which is how a real
+# plaintext secret gets waved through.
+#
+# So: allowlist the shapes that are provably safe, and keep everything else loud. The one
+# real finding this baseline did produce is a plaintext OIDC client secret in
+# apps/headlamp/app.yaml (86 chars). It is deliberately NOT allowlisted here.
+title = "homelab-gitops"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Sealed Secrets are ciphertext; placeholders and test fixtures are not secrets."
+
+  # Everything under apps/secrets/manifests is a SealedSecret by construction, and every
+  # *-sealed*.yaml / *sealed-secret*.yaml file in the other apps likewise.
+  paths = [
+    '''apps/secrets/manifests/.*\.ya?ml''',
+    '''.*sealed.*\.ya?ml''',
+    '''.*\.example$''',
+    '''.*/tests/.*''',
+    '''.*\.test\.(js|ts)$''',
+  ]
+
+  # Placeholder strings that look like secrets to a generic rule.
+  regexes = [
+    '''REPLACE-ME''',
+    '''hunter2''',
+    '''AKIAAB''',
+    # A JDBC URL is a host:port/db name, not a credential. gitleaks' generic-api-key rule
+    # reads "keycloak-db:5432/keycloak" as user:password and reports the secret as
+    # "5432/keycloak" — which is exactly the substring allowlisted here.
+    '''^5432/keycloak$''',
+  ]
