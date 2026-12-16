@@ -1,0 +1,53 @@
+name: security
+
+# Trivy: dependency + secret scan as a gate; misconfigurations report-only.
+#
+# Upstream: 0 HIGH/CRITICAL vulnerabilities and 0 secrets after PR #3 (next 15.5.31,
+# pypdf 6.21.4, python-multipart 0.0.30, postcss 8.5.35). With that baseline the scan can
+# block: exit-code '1'.
+#
+# The 14 misconfigurations (readOnlyRootFilesystem missing, default securityContext, root in
+# the web Dockerfile) are hardening work, so they stay in their own report-only step. Flip
+# them to '1' when they are fixed — an exit-code '0' scanner cannot fail, so it is decoration.
+#
+# ignore-unfixed: 'true' because a vulnerability with no released fix cannot be acted on, and
+# unfixable noise is how a scanner gets ignored.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scan dependencies and secrets (gate)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.74.0
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: 'true'
+          format: table
+          exit-code: '1'
+
+      - name: Report misconfigurations (report-only)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.74.0
+          scan-type: fs
+          scan-ref: .
+          scanners: misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: 'true'
+          format: table
+          exit-code: '0'
