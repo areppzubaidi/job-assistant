@@ -43,7 +43,7 @@ export default function LoginPage() {
           </Field>
           <ErrorBox error={error} />
           <div className="row between">
-            <button className="primary" disabled={busy}>
+            <button type="submit" className="primary" disabled={busy}>
               {busy ? "Please wait…" : mode === "login" ? "Log in" : "Create account"}
             </button>
             <button type="button" onClick={() => setMode(mode === "login" ? "register" : "login")}>

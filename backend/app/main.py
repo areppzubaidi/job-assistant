@@ -118,6 +118,10 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url="/openapi.json" if settings.enable_docs else None,
     )
+    # GuardMiddleware first, CORSMiddleware LAST: Starlette applies middleware in reverse
+    # order, so the last one added is the outermost. That way the 403 GuardMiddleware
+    # returns for a foreign Origin still carries CORS headers (SonarQube python:S8414).
+    app.add_middleware(GuardMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -125,7 +129,6 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Content-Type"],
     )
-    app.add_middleware(GuardMiddleware)
 
     # Tracing is attached after the app exists (FastAPI instrumentation needs the instance) and
     # before any request is served. if setup_tracing raises, the API still starts: the function

@@ -84,7 +84,15 @@ export function errorMessage(e: unknown): string {
 }
 
 export function newId(): string {
-  const c = typeof crypto !== "undefined" ? crypto : undefined;
-  if (c && "randomUUID" in c) return c.randomUUID().replace(/-/g, "");
-  return Math.random().toString(16).slice(2) + Date.now().toString(16);
+  // Math.random() is not a random source for identifiers (SonarQube typescript:S2245).
+  // `typeof x === "function"` instead of `"x" in c`: `in` narrows the object to never in the
+  // branch where the property is absent, which turns the fallback into a type error.
+  const c: Crypto | undefined = typeof crypto !== "undefined" ? crypto : undefined;
+  if (c && typeof c.randomUUID === "function") return c.randomUUID().replace(/-/g, "");
+  if (c && typeof c.getRandomValues === "function") {
+    const bytes = new Uint8Array(16);
+    c.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  throw new Error("crypto.getRandomValues is required to create an id");
 }
