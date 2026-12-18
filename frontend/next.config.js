@@ -25,6 +25,33 @@
 module.exports = {
   output: "standalone",
   eslint: { ignoreDuringBuilds: true },
+
+  // Security headers — the ZAP baseline scan (2026-12-18) reported six missing:
+  // CSP, anti-clickjacking, COEP, COOP, CORP, Permissions-Policy, plus the
+  // X-Powered-By leak and X-Content-Type-Options nosniff.
+  //
+  // CSP keeps 'unsafe-inline' because Next.js inlines the hydration payload and
+  // styles; a nonce would need middleware. Everything this app loads is
+  // same-origin (the /api rewrite below), so 'self' is enough everywhere else.
+  // COEP require-corp is safe here for the same reason: no third-party assets.
+  poweredByHeader: false,
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+          { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
+        ],
+      },
+    ];
+  },
   async rewrites() {
     return [
       // /api/health -> http://api:8000/health
