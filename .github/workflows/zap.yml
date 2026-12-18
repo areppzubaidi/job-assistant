@@ -1,0 +1,47 @@
+name: Security (ZAP baseline — DAST)
+
+# DAST against the staging deployment of job-assistant.
+#
+# Why here and not on GitHub's runners: the target is on the LAN
+# (192.168.100.12:30321), and a GitHub-hosted runner cannot reach it.
+# The self-hosted runner on masternode is.
+#
+# zap-baseline.py exit codes: 0 pass · 1 warnings · 2 failures.
+# -I ignores warnings, so this job fails only on a FAIL-level finding.
+# Warning-level results still land in the uploaded report.
+#
+# Schedule: weekly on Monday 03:00 UTC, plus manual dispatch.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 1'
+
+env:
+  ZAP_TARGET: http://192.168.100.12:30321
+  ZAP_IMAGE: zaproxy/zap-stable
+
+jobs:
+  zap-baseline:
+    name: zap
+    runs-on: [self-hosted, linux, masternode]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ZAP baseline scan against staging
+        run: |
+          mkdir -p zap-report && chmod 777 zap-report
+          docker run --rm --network host \
+            -v "$PWD/zap-report:/zap/wrk:rw" \
+            "$ZAP_IMAGE" zap-baseline.py \
+            -t "$ZAP_TARGET" \
+            -r zap.html -J zap.json -w zap.md \
+            -m 3 -I
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-baseline-report
+          path: zap-report/
+          retention-days: 30
