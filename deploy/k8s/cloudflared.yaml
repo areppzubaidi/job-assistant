@@ -43,7 +43,7 @@ spec:
         kubernetes.io/hostname: workernode
       containers:
         - name: cloudflared
-          image: cloudflare/cloudflared:latest
+          image: cloudflare/cloudflared:2026.10.7
           args:
             - tunnel
             - --no-autoupdate
