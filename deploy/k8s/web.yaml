@@ -29,6 +29,7 @@ metadata:
   labels:
     app.kubernetes.io/name: job-assistant-web
 spec:
+  revisionHistoryLimit: 3
   replicas: 1
   selector:
     matchLabels:
