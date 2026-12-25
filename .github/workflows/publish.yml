@@ -76,7 +76,7 @@ jobs:
           printf '%s' "${{ secrets.COSIGN_PRIVATE_KEY }}" > /tmp/cosign.key
           chmod 600 /tmp/cosign.key
           while IFS='=' read -r n d; do
-            cosign sign --yes --key /tmp/cosign.key --tlog-upload=false \
+            cosign sign --yes --key /tmp/cosign.key  \
               --allow-insecure-registry "$REG/$n@$d"
           done < digests.txt
           rm -f /tmp/cosign.key
