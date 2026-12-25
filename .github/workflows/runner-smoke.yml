@@ -16,6 +16,10 @@ permissions:
 
 jobs:
   smoke:
+    # Fork PRs must never run on the self-hosted runner: it sits on the k3s control-plane
+    # node. Untrusted code from a fork is skipped here; a maintainer re-runs it from a branch
+    # after review. Repo-level approval for outside contributors is also 'all' as of 2026-12-25.
+    if: github.event.pull_request.head.repo.fork != true
     runs-on: [self-hosted, linux, masternode]
     steps:
       - name: which machine, which user
