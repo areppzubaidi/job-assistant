@@ -1,0 +1,97 @@
+name: publish
+
+# Build ONCE, in CI, and sign the digest — then the manifests pin that digest.
+#
+# WHY THIS EXISTS. Until now ci.yml only *built* the images (to check they build) and deploy.sh on
+# the master built them AGAIN and pushed those. So the image that ran was not the image CI tested:
+# two builds, one scanned. This job moves the only build to CI, pushes it to Nexus, records the
+# digest, and signs it with cosign. deploy.sh then pins the digest and no longer builds anything.
+#
+# WHY self-hosted. The registry is 192.168.100.12:30502 on the LAN. GitHub-hosted runners cannot
+# reach it. The runner sits on the masternode, has docker, and is guarded against fork PRs.
+#
+# WHY ONLY main. A PR should not publish or sign. On push to main (after the required checks
+# passed on the PR) the image is built, pushed, signed, verified.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event.pull_request.head.repo.fork != true
+    runs-on: [self-hosted, linux, masternode]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: build both images tagged with the short commit
+        run: |
+          set -euo pipefail
+          TAG="sha-$(git rev-parse --short=7 HEAD)"
+          REG="192.168.100.12:30502/kita"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "REG=$REG" >> "$GITHUB_ENV"
+          docker build -q -t "$REG/job-assistant-api:$TAG" backend
+          docker build -q -t "$REG/job-assistant-web:$TAG" --build-arg NEXT_PUBLIC_API_URL=/api frontend
+          echo "built $TAG"
+
+      - name: push to Nexus with skopeo (docker push cannot do plain HTTP)
+        env:
+          NEXUS_PUSH_USER: ${{ secrets.NEXUS_PUSH_USER }}
+          NEXUS_PUSH_PASSWORD: ${{ secrets.NEXUS_PUSH_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for n in job-assistant-api job-assistant-web; do
+            docker run --rm --network host -v /var/run/docker.sock:/var/run/docker.sock \
+              quay.io/skopeo/stable copy --dest-tls-verify=false \
+              --dest-creds "$NEXUS_PUSH_USER:$NEXUS_PUSH_PASSWORD" \
+              "docker-daemon:$REG/$n:$TAG" "docker://$REG/$n:$TAG"
+          done
+
+      - name: resolve the digest — this is what the manifests will pin
+        env:
+          NEXUS_PULL_USER: ${{ secrets.NEXUS_PULL_USER }}
+          NEXUS_PULL_PASSWORD: ${{ secrets.NEXUS_PULL_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : > digests.txt
+          for n in job-assistant-api job-assistant-web; do
+            D=$(docker run --rm --network host quay.io/skopeo/stable inspect --tls-verify=false \
+                 --creds "$NEXUS_PULL_USER:$NEXUS_PULL_PASSWORD" \
+                 --format '{{.Digest}}' "docker://$REG/$n:$TAG")
+            echo "$n=$D" >> digests.txt
+            echo "::notice title=digest::$n $D"
+          done
+          cat digests.txt
+
+      - name: sign each digest with cosign
+        env:
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          printf '%s' "${{ secrets.COSIGN_PRIVATE_KEY }}" > /tmp/cosign.key
+          chmod 600 /tmp/cosign.key
+          while IFS='=' read -r n d; do
+            cosign sign --yes --key /tmp/cosign.key --tlog-upload=false \
+              --allow-insecure-registry "$REG/$n@$d"
+          done < digests.txt
+          rm -f /tmp/cosign.key
+
+      - name: verify the signature we just made (a sign command is not evidence)
+        run: |
+          set -euo pipefail
+          while IFS='=' read -r n d; do
+            cosign verify --key deploy/cosign.pub --allow-insecure-registry "$REG/$n@$d" \
+              | python3 -c 'import json,sys; r=json.load(sys.stdin); print("verified:", r[0]["critical"]["type"])'
+          done < digests.txt
+
+      - name: publish the digests as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ github.sha }}
+          path: digests.txt
+          retention-days: 30
