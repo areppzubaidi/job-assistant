@@ -268,6 +268,22 @@ for name in job-assistant-api job-assistant-web; do
   ok "registry lists $name sha-$SHA"
 done
 
+# A tag is a moving name; the digest is the identity. Read both digests from the registry:
+# the manifests pin them, and Kyverno's verifyImages checks the signature against the digest.
+# (verifyImages refuses a tag outright: "missing digest for ...:sha-xxxxxxx".)
+digest_of() {
+  curl -sI --max-time 20 -u "$NEXUS_PULL_USER:$NEXUS_PULL_PASSWORD" \
+    -H "Accept: application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" \
+    "http://$NEXUS_HOST/v2/$NEXUS_REPO/$1/manifests/sha-$SHA" \
+  | awk 'tolower($1)=="docker-content-digest:"{print $2}' | tr -d '\r'
+}
+DIGEST_API=$(digest_of job-assistant-api)
+DIGEST_WEB=$(digest_of job-assistant-web)
+[[ "$DIGEST_API" == sha256:* ]] || die "could not read the api digest for sha-$SHA (got: ${DIGEST_API:-none}) -- refusing to bump the manifests"
+[[ "$DIGEST_WEB" == sha256:* ]] || die "could not read the web digest for sha-$SHA (got: ${DIGEST_WEB:-none}) -- refusing to bump the manifests"
+export DIGEST_API DIGEST_WEB
+ok "digests for sha-$SHA: api ${DIGEST_API:0:19}...  web ${DIGEST_WEB:0:19}..."
+
 say "7. pre-load the master and the worker (an optimisation, not a requirement)"
 docker save -o "/tmp/job-assistant-$SHA.tar" "$API_IMG" "$WEB_IMG" || die "docker save failed (did you use sudo? that is the trap)"
 sudo -n ctr -a "$K3S_SOCK" -n k8s.io images import "/tmp/job-assistant-$SHA.tar" >/dev/null 2>&1 || warn "import on master failed (the pod will pull instead)"
@@ -295,18 +311,21 @@ if [[ "$STAGE" == "1" ]]; then
   # once per image, or the script dies before staging anything. A regex that silently matched zero
   # times would leave staging on the old tag and report success -- the failure mode that makes a
   # staging environment worse than none.
-  python3 - "$SHA" <<'PY' || die "could not rewrite the staging overlay tag -- refusing to continue"
-import re, sys, pathlib
+  python3 - "$SHA" <<'PY' || die "could not rewrite the staging overlay digest -- refusing to continue"
+import os, re, sys, pathlib
 sha = sys.argv[1]
+digests = {"job-assistant-api": os.environ["DIGEST_API"], "job-assistant-web": os.environ["DIGEST_WEB"]}
 overlay = pathlib.Path("deploy/k8s-staging/kustomization.yaml")
 text = overlay.read_text()
-for image in ("job-assistant-api", "job-assistant-web"):
-    pattern = re.compile(r"(- name: 192\.168\.100\.12:30502/kita/" + image + r"\s*\n\s+newTag: sha-)[0-9a-f]{7}")
-    text, n = pattern.subn(r"\g<1>" + sha, text)
+for image, dig in digests.items():
+    # accepts a previous newTag OR an existing digest line, so re-running is idempotent
+    pattern = re.compile(r"(- name: 192\.168\.100\.12:30502/kita/" + image +
+                         r"\s*\n\s+)(newTag: sha-[0-9a-f]{7}|digest: sha256:[0-9a-f]{64})")
+    text, n = pattern.subn(lambda m: m.group(1) + "digest: " + dig, text)
     if n != 1:
-        sys.exit("  expected exactly one newTag line for %s in %s, rewrote %d" % (image, overlay, n))
+        sys.exit("  expected exactly one image entry for %s in %s, rewrote %d" % (image, overlay, n))
 overlay.write_text(text)
-print("  staging overlay newTag ->", sha)
+print("  staging overlay pinned to digest of", sha)
 PY
   git add deploy/k8s-staging/kustomization.yaml
   # Deliberately `git add` of ONE file: `git commit -a` here would sweep up deploy/k8s/api.yaml if it
@@ -328,16 +347,18 @@ PY
   ok "production manifests untouched (deploy/k8s/api.yaml, web.yaml unchanged)"
 else
   say "8. point the production manifests at it (never kubectl apply -- ArgoCD owns this)"
-  python3 - "$SHA" <<'PY' || die "could not rewrite the production image tags"
-import re, sys, pathlib
+  python3 - "$SHA" <<'PY' || die "could not rewrite the production image digests"
+import os, re, sys, pathlib
 sha = sys.argv[1]
+digests = {"job-assistant-api": os.environ["DIGEST_API"], "job-assistant-web": os.environ["DIGEST_WEB"]}
 for path, image in (("deploy/k8s/api.yaml", "job-assistant-api"), ("deploy/k8s/web.yaml", "job-assistant-web")):
     file = pathlib.Path(path)
-    text, n = re.subn(r"(192\.168\.100\.12:30502/kita/" + image + r":sha-)[0-9a-f]{7}", r"\g<1>" + sha, file.read_text())
+    pattern = re.compile(r"(192\.168\.100\.12:30502/kita/" + image + r")(:sha-[0-9a-f]{7}|@sha256:[0-9a-f]{64})")
+    text, n = pattern.subn(lambda m: m.group(1) + "@" + digests[image], file.read_text())
     if n != 1:
         sys.exit("  expected exactly one image line for %s in %s, rewrote %d" % (image, path, n))
     file.write_text(text)
-print("  tags ->", sha)
+print("  pinned to digest of", sha)
 PY
   git add deploy/k8s/api.yaml deploy/k8s/web.yaml
   if [[ -n "$(git diff --cached --name-only)" ]]; then
@@ -358,7 +379,7 @@ say "9. wait for the cluster, then verify rather than assume"
 # that can be satisfied by the state you are trying to leave is not a wait.
 for attempt in $(seq 1 60); do
   api_img=$(sudo -n kubectl -n "$NAMESPACE" get deploy api -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)
-  if [[ "$api_img" == *"sha-$SHA" ]]; then break; fi
+  if [[ "$api_img" == *"$DIGEST_API" ]]; then break; fi
   sleep 5
 done
 
@@ -391,8 +412,8 @@ sudo -n kubectl -n "$NAMESPACE" get pods --no-headers -o custom-columns='POD:.me
 sudo -n kubectl -n argocd get application "$ARGOCD_APP" -o jsonpath='  argocd: {.status.sync.status}/{.status.health.status}{"\n"}'
 
 running=$(sudo -n kubectl -n "$NAMESPACE" get deploy api -o jsonpath='{.spec.template.spec.containers[0].image}')
-[[ "$running" == *"sha-$SHA" ]] || die "the API deployment is on $running, not sha-$SHA"
-ok "the API deployment is on sha-$SHA"
+[[ "$running" == *"$DIGEST_API" ]] || die "the API deployment is on $running, not $DIGEST_API"
+ok "the API deployment is on digest ${DIGEST_API:0:19}..."
 
 # The schema actually moved, or it did not. This is the difference between "alembic ran" and
 # "alembic was configured to run".
