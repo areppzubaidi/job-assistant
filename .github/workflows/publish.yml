@@ -68,6 +68,14 @@ jobs:
           done
           cat digests.txt
 
+      # cosign v2, deliberately: v3 writes the signature as an OCI-1.1 referrer artifact, which
+      # Kyverno 3.9.2's verifyImages cannot see ("no signatures found"). v2 writes the legacy
+      # sha256-<digest>.sig tag that the policy verifies, and it records a Rekor entry.
+      - name: install cosign v2
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'v2.4.3'
+
       - name: sign each digest with cosign
         env:
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
