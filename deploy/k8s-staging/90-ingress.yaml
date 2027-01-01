@@ -1,0 +1,29 @@
+# TLS Ingress replacing the NodePort (2027-01-01).
+#
+# The Service was NodePort: a port open on every node, LAN-wide, no TLS. Now ClusterIP behind Traefik
+# with a certificate from ClusterIssuer homelab-ca. Clients reach it by name:
+#   <host>  -> add 192.168.100.11 <host>  to /etc/hosts (and the coredns-custom block in cluster)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web-ingress
+  namespace: job-assistant-staging
+  annotations:
+    cert-manager.io/cluster-issuer: homelab-ca
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: web-ingress-tls
+      hosts:
+        - ja-staging.ariff.homelab
+  rules:
+    - host: ja-staging.ariff.homelab
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 3000

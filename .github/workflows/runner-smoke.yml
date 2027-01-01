@@ -2,7 +2,7 @@ name: runner smoke
 
 # First job on the self-hosted runner: proves the runner picks up work, and that the tools
 # the later gates need are reachable from it (docker builds the images, SonarQube answers on
-# 192.168.100.14:30390). Deliberately trivial — a gate workflow that fails on its first run
+# https://sonarqube.ariff.homelab). Deliberately trivial — a gate workflow that fails on its first run
 # would not tell us which of the three links was broken.
 
 on:
@@ -32,7 +32,10 @@ jobs:
         run: docker version --format 'server {{.Server.Version}}'
 
       - name: sonarqube reachable from the runner
-        run: curl -s -o /dev/null -m 10 -w 'sonarqube http %{http_code}\n' http://192.168.100.14:30390/api/system/status
+        # SonarQube moved behind the TLS Ingress with the estate's internal CA; the NodePort
+        # 30390 this used to curl was removed. The runner has the CA at ~/certs/homelab-ca.crt
+        # and the name in /etc/hosts.
+        run: curl -s --cacert /home/ariff/certs/homelab-ca.crt -o /dev/null -m 10 -w 'sonarqube http %{http_code}\n' https://sonarqube.ariff.homelab/api/system/status
 
       - name: gitleaks present
         run: gitleaks version || echo "gitleaks not on the runner PATH"

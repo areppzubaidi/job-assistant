@@ -3,7 +3,10 @@ name: sonar
 # The first real gate on this estate: a build that fails because of how the code is written.
 #
 # Runs on the self-hosted runner on masternode (labels self-hosted,linux,masternode) — a
-# GitHub-hosted runner cannot reach SonarQube at 192.168.100.14:30390.
+# SonarQube is reached at https://sonarqube.ariff.homelab (TLS Ingress, certificate from the
+# estate's internal CA). The NodePort 30390 this workflow used before was removed when the
+# Services moved behind Traefik. The scanner is a Java CLI, so the CA is offered as a JKS
+# truststore created on the runner host, where /etc/hosts also maps the name to 192.168.100.11.
 #
 # sonar.qualitygate.wait=true is the part that makes it a gate rather than a report: the job
 # exits non-zero when the quality gate fails. Without that flag the scanner prints a URL and
@@ -40,9 +43,14 @@ jobs:
 
       - name: sonar-scanner
         run: |
+          # The scanner runs inside a container, which has its own /etc/hosts — the runner's
+          # hosts entry is not inherited, so the name has to be injected here too.
           docker run --rm \
-            -e SONAR_HOST_URL=http://192.168.100.14:30390 \
+            --add-host sonarqube.ariff.homelab:192.168.100.11 \
+            -e SONAR_HOST_URL=https://sonarqube.ariff.homelab \
             -e SONAR_TOKEN="${{ secrets.SONAR_TOKEN }}" \
+            -e SONAR_SCANNER_OPTS="-Djavax.net.ssl.trustStore=/certs/homelab-truststore.jks -Djavax.net.ssl.trustStorePassword=changeit" \
+            -v /home/ariff/certs:/certs:ro \
             -v "$PWD:/usr/src" \
             sonarsource/sonar-scanner-cli@sha256:8bb84373f00346f9a579adb7ccb2999f8cd050ab7167fa9ae08a16069de03c84 \
               -Dsonar.projectKey=job-assistant \
