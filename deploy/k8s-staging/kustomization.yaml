@@ -27,6 +27,7 @@ resources:
   - ../k8s/api.yaml
   - ../k8s/web.yaml
 
+  - 90-ingress.yaml
 # NOTE ON THE `../k8s/...` PATHS ABOVE.
 #
 # Kustomize refuses to load files from above its own root by default:
@@ -66,4 +67,3 @@ images:
     digest: sha256:eda5061596a59db37c1b9ba4d7c1f1eb40b2f574c537c637ca9c57f3a03f2097
   - name: 192.168.100.12:30502/kita/job-assistant-web
     digest: sha256:6bf9157b5b5f2f8f65b6a93a830bf12b5710f658eb0fe75d70c968b8946903b1
-  - 90-ingress.yaml
