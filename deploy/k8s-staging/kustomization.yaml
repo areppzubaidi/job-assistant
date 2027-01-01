@@ -50,7 +50,6 @@ labels:
 patches:
   # Production's web Service is a ClusterIP: only the tunnel reaches it. Staging has no tunnel, so
   # the Service has to be reachable from the LAN -- a NodePort on 30321.
-  - path: web-nodeport-patch.yaml
 # The same generated ConfigMap as production, with staging's five overrides layered on top as a
 # SECOND env file -- later entries win. This replaces the old strategic-merge patch: with a generator
 # the ConfigMap carries a content hash, so a config change rolls the pods, which a patch could not do.
@@ -67,3 +66,4 @@ images:
     digest: sha256:eda5061596a59db37c1b9ba4d7c1f1eb40b2f574c537c637ca9c57f3a03f2097
   - name: 192.168.100.12:30502/kita/job-assistant-web
     digest: sha256:6bf9157b5b5f2f8f65b6a93a830bf12b5710f658eb0fe75d70c968b8946903b1
+  - 90-ingress.yaml
