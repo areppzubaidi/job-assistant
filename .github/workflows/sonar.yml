@@ -44,6 +44,9 @@ jobs:
       - name: sonar-scanner
         run: |
           docker run --rm \
+            # The scanner runs inside a container, which has its own /etc/hosts — the runner's
+            # hosts entry is not inherited, so the name has to be injected here too.
+            --add-host sonarqube.ariff.homelab:192.168.100.11 \
             -e SONAR_HOST_URL=https://sonarqube.ariff.homelab \
             -e SONAR_TOKEN="${{ secrets.SONAR_TOKEN }}" \
             -e SONAR_SCANNER_OPTS="-Djavax.net.ssl.trustStore=/certs/homelab-truststore.jks -Djavax.net.ssl.trustStorePassword=changeit" \
